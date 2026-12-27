@@ -1,4 +1,3 @@
-# request/response models
 from decimal import Decimal
 from datetime import datetime
 from pydantic import BaseModel, Field
@@ -18,11 +17,32 @@ class ClaimUpdate(BaseModel):
     description: str | None = None
     receipt_url: str | None = None
 
-# 
 class ClaimOut(BaseModel):
     id: int
     budget_id: int
+    user_id: int
     amount: Decimal
     description: str
     receipt_url: str
+    status: str
     submitted_at: datetime
+
+# POST /auth/signup
+class SignupIn(BaseModel):
+    email: str
+    password: str
+    role: str | None = None
+
+# POST /auth/login
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+class UserOut(BaseModel):
+    id: int
+    email: str
+    role: str
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
