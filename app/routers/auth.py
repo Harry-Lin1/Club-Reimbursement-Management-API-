@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 from psycopg.errors import UniqueViolation
-
 from app.schemas import SignupIn, LoginIn 
+from app.db import fetch_one
 
 from app.auth import (
     create_access_token,
@@ -9,7 +9,6 @@ from app.auth import (
     hash_password,
     verify_password,
 )
-from app.db import fetch_one
 
 router = APIRouter()
 
@@ -56,10 +55,9 @@ def login(body: LoginIn):
     if row is None or not verify_password(body.password, row[2]):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
+            detail="incorrect email or password",
         )
     token = create_access_token(row[0], row[3])
-
     return {
         "access_token": token,
         "token_type": "bearer"

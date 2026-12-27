@@ -8,5 +8,6 @@ insert into budgets (fund_id, period, allocated_amount) values
     (2, '2025-26', 300.00),
     (3, '2025-26', 1500.00);
 
-insert into users (id, role) values (1, 'treasurer')
-insert into users (id, role) values (2, 'exec')
+insert into users (email, password_hash, role) values
+    ('treasurer@example.invalid', '<treasurer Argon2 hash>', 'treasurer'),
+    ('exec@example.invalid', '<exec Argon2 hash>', 'exec');

@@ -1,5 +1,5 @@
 create domain category_type as text
-    check (value in ('portfolio', 'activity', 'other'));w
+    check (value in ('portfolio', 'activity', 'other'));
 
 create domain claim_status as text
     check (value in ('submitted', 'withdrawn'));

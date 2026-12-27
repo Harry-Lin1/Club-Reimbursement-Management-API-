@@ -1,9 +1,11 @@
-from fastapi import APIRouter, HTTPException, status, Depends
-from app.db import fetch_all, fetch_one
-from app.schemas import ClaimCreate
+from fastapi import APIRouter, Depends, HTTPException, status
+
 from app.auth import get_current_user
+from app.db import fetch_all, fetch_one
+from app.schemas import ClaimCreate, ClaimOut
 
 router = APIRouter()
+
 
 def not_found(detail):
     raise HTTPException(
@@ -11,23 +13,43 @@ def not_found(detail):
         detail=detail,
     )
 
+def forbidden(detail):
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=detail,
+    )
+
 def claim_from_row(row):
     return {
         "id": row[0],
         "budget_id": row[1],
-        "amount": row[2],
-        "description": row[3],
-        "receipt_url": row[4],
-        "submitted_at": row[5],
+        "user_id": row[2],
+        "amount": row[3],
+        "description": row[4],
+        "receipt_url": row[5],
+        "status": row[6],
+        "submitted_at": row[7],
     }
+
+def get_claim_for_user(claim_id, user):
+    row = fetch_one(
+        """
+        select id, budget_id, user_id, amount, 
+        description, receipt_url, status, submitted_at
+        from claims
+        where id = %s
+        """,
+        (claim_id,),
+    )
+    if row is None:
+        not_found("claim not found")
+    if user["role"] == "member" and row[2] != user["id"]:
+        forbidden("not allowed to access this claim")
+    return row
 
 def check_budget_id(budget_id):
     budget = fetch_one(
-        """
-        select id
-        from budgets
-        where id = %s
-        """,
+        "select id from budgets where id = %s",
         (budget_id,),
     )
     if budget is None:
@@ -36,7 +58,6 @@ def check_budget_id(budget_id):
             detail="budget not found",
         )
 
-# GET /funds
 @router.get("/funds")
 def list_funds():
     rows = fetch_all(
@@ -46,49 +67,45 @@ def list_funds():
         order by id
         """
     )
-    funds = []
-    for row in rows:
-        funds.append({
-            "id": row[0],
-            "name": row[1],
-            "category": row[2],
-        })
-    return funds
+    return [
+        {"id": row[0], "name": row[1], "category": row[2]}
+        for row in rows
+    ]
 
-# GET /claims
-@router.get("/claims")
-def list_claims():
-    rows = fetch_all(
-        """
-        select id, budget_id, amount, description, receipt_url, submitted_at
-        from claims
-        order by id
-        """
-    )
-    claims = []
-    for row in rows:
-        claims.append(claim_from_row(row))
-    return claims
+@router.get("/claims", response_model=list[ClaimOut])
+def list_claims(user=Depends(get_current_user)):
+    if user["role"] in ("exec", "treasurer"):
+        rows = fetch_all(
+            """
+            select id, budget_id, user_id, amount, description, 
+            receipt_url, status, submitted_at
+            from claims
+            order by id
+            """
+        )
+    else:
+        rows = fetch_all(
+            """
+            select id, budget_id, user_id, amount, description, 
+            receipt_url, status, submitted_at
+            from claims
+            where user_id = %s
+            order by id
+            """,
+            (user["id"],),
+        )
+    return [claim_from_row(row) for row in rows]
 
-# GET /claims/{claim_id}
-@router.get("/claims/{claim_id}")
-def get_claim(claim_id: int):
-    row = fetch_one(
-        """
-        select id, budget_id, amount, description, receipt_url, submitted_at
-        from claims
-        where id = %s
-        """,
-        (claim_id,),
-    )
-    if row is None:
-        not_found("claim not found")
-    return claim_from_row(row)
+@router.get("/claims/{claim_id}", response_model=ClaimOut)
+def get_claim(claim_id: int, user=Depends(get_current_user)):
+    return claim_from_row(get_claim_for_user(claim_id, user))
 
-# PUT /claims/{claim_id}
-@router.put("/claims/{claim_id}")
-def update_claim(claim_id: int, body: ClaimCreate):
+@router.put("/claims/{claim_id}", response_model=ClaimOut)
+def update_claim(claim_id: int, body: ClaimCreate, 
+                 user=Depends(get_current_user)):
+    get_claim_for_user(claim_id, user)
     check_budget_id(body.budget_id)
+
     row = fetch_one(
         """
         update claims
@@ -97,7 +114,8 @@ def update_claim(claim_id: int, body: ClaimCreate):
             description = %s,
             receipt_url = %s
         where id = %s
-        returning id, budget_id, amount, description, receipt_url, submitted_at
+        returning id, budget_id, user_id, amount, 
+        description, receipt_url, status, submitted_at
         """,
         (body.budget_id, body.amount, body.description, body.receipt_url, claim_id),
     )
@@ -105,31 +123,43 @@ def update_claim(claim_id: int, body: ClaimCreate):
         not_found("claim not found")
     return claim_from_row(row)
 
-# POST /claims
-@router.post("/claims")
-def create_claim(body: ClaimCreate):
+
+@router.post("/claims", response_model=ClaimOut)
+def create_claim(body: ClaimCreate, user=Depends(get_current_user)):
     check_budget_id(body.budget_id)
+
     row = fetch_one(
         """
-        insert into claims (budget_id, amount, description, receipt_url)
-        values (%s, %s, %s, %s)
-        returning id, budget_id, amount, description, receipt_url, submitted_at
+        insert into claims (budget_id, user_id, amount, description, receipt_url)
+        values (%s, %s, %s, %s, %s)
+        returning id, budget_id, user_id, amount, 
+        description, receipt_url, status, submitted_at
         """,
-        (body.budget_id, body.amount, body.description, body.receipt_url),
+        (body.budget_id, user["id"], body.amount, body.description, body.receipt_url),
     )
     return claim_from_row(row)
 
-# DELETE /claims/{claim_id}
-@router.delete("/claims/{claim_id}")
-def delete_claim(claim_id: int):
-    row = fetch_one(
-        """
-        delete from claims
-        where id = %s
-        returning id
-        """,
+
+@router.post("/claims/{claim_id}/withdraw", response_model=ClaimOut)
+def withdraw_claim(claim_id: int, user=Depends(get_current_user)):
+    existing = fetch_one(
+        "select user_id from claims where id = %s",
         (claim_id,),
     )
-    if row is None: # nothing deleted
+    if existing is None:
         not_found("claim not found")
-    return {"id": row[0]}
+    if existing[0] != user["id"]:
+        forbidden("not allowed to withdraw this claim")
+
+    row = fetch_one(
+        """
+        update claims
+        set status = 'withdrawn'
+        where id = %s and user_id = %s
+        returning id, budget_id, user_id, amount, description, receipt_url, status, submitted_at
+        """,
+        (claim_id, user["id"]),
+    )
+    if row is None:
+        not_found("claim not found")
+    return claim_from_row(row)
