@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<header style="display: flex; justify-content: space-between; align-items: center;">
+  <h1>{{ title }}</h1>
+
+  <form method="post" action="/ui/logout">
+    <button type="submit" class="secondary">Log out</button>
+  </form>
+</header>
+
+{% if msg %}
+<article>{{ msg }}</article>
+{% endif %}
+
+{% if error %}
+<article style="color: var(--pico-del-color);">
+  {{ error }}
+</article>
+{% endif %}
+
+<section>
+  <h2>Submit claim</h2>
+
+  <form method="post" action="/ui/claims">
+    <div class="grid">
+      <label for="budget_id">
+        Budget ID
+        <input
+          type="number"
+          name="budget_id"
+          id="budget_id"
+          min="1"
+          required
+        >
+      </label>
+
+      <label for="amount">
+        Amount
+        <input
+          type="number"
+          name="amount"
+          id="amount"
+          min="0.01"
+          step="0.01"
+          required
+        >
+      </label>
+    </div>
+
+    <label for="description">
+      Description
+      <input
+        type="text"
+        name="description"
+        id="description"
+        required
+      >
+    </label>
+
+    <label for="receipt_url">
+      Receipt URL
+      <input
+        type="url"
+        name="receipt_url"
+        id="receipt_url"
+        required
+      >
+    </label>
+
+    <button type="submit">Submit claim</button>
+  </form>
+</section>
+
+<section>
+  <h2>Claims</h2>
+
+  {% if claims %}
+  <div class="overflow-auto">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Budget</th>
+          <th>User</th>
+          <th>Amount</th>
+          <th>Description</th>
+          <th>Status</th>
+          <th>Submitted</th>
+          <th>Receipt</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        {% for claim in claims %}
+        <tr>
+          <td>{{ claim.id }}</td>
+          <td>{{ claim.budget_id }}</td>
+          <td>{{ claim.user_id }}</td>
+          <td>{{ claim.amount }}</td>
+          <td>{{ claim.description }}</td>
+          <td>{{ claim.status }}</td>
+          <td>{{ claim.submitted_at }}</td>
+          <td>
+            {% if claim.receipt_url %}
+            <a href="{{ claim.receipt_url }}" target="_blank" rel="noopener">
+              View
+            </a>
+            {% endif %}
+          </td>
+          <td>
+            {% if role in ("exec", "treasurer") or claim.user_id == user_id %}
+            <details>
+              <summary>Edit</summary>
+
+              <form
+                method="post"
+                action="/ui/claims/{{ claim.id }}/update"
+              >
+                <label>
+                  Budget ID
+                  <input
+                    type="number"
+                    name="budget_id"
+                    value="{{ claim.budget_id }}"
+                    min="1"
+                    required
+                  >
+                </label>
+
+                <label>
+                  Amount
+                  <input
+                    type="number"
+                    name="amount"
+                    value="{{ claim.amount }}"
+                    min="0.01"
+                    step="0.01"
+                    required
+                  >
+                </label>
+
+                <label>
+                  Description
+                  <input
+                    type="text"
+                    name="description"
+                    value="{{ claim.description }}"
+                    required
+                  >
+                </label>
+
+                <label>
+                  Receipt URL
+                  <input
+                    type="url"
+                    name="receipt_url"
+                    value="{{ claim.receipt_url }}"
+                    required
+                  >
+                </label>
+
+                <button type="submit">Save</button>
+              </form>
+            </details>
+            {% endif %}
+
+            {% if role == "member"
+              and claim.user_id == user_id
+              and claim.status == "submitted" %}
+            <form
+              method="post"
+              action="/ui/claims/{{ claim.id }}/withdraw"
+            >
+              <button type="submit" class="secondary">
+                Withdraw
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>No claims found.</p>
+  {% endif %}
+</section>
+{% endblock %}

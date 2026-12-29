@@ -5,6 +5,7 @@ ref.py
 readme.md
 .env
 a.md
+engineer/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

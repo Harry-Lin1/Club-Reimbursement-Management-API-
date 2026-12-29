@@ -101,8 +101,7 @@ def get_claim(claim_id: int, user=Depends(get_current_user)):
     return claim_from_row(get_claim_for_user(claim_id, user))
 
 @router.put("/claims/{claim_id}", response_model=ClaimOut)
-def update_claim(claim_id: int, body: ClaimCreate, 
-                 user=Depends(get_current_user)):
+def update_claim(claim_id: int, body: ClaimCreate, user=Depends(get_current_user)):
     get_claim_for_user(claim_id, user)
     check_budget_id(body.budget_id)
 
