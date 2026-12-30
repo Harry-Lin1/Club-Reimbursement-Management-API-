@@ -26,22 +26,24 @@ class ClaimOut(BaseModel):
     receipt_url: str
     status: str
     submitted_at: datetime
+    user_name: str | None = None
 
-# POST /auth/signup
 class SignupIn(BaseModel):
+    name: str = Field(min_length=1)
     email: str
     password: str
     role: str | None = None
+
+class UserOut(BaseModel):
+    id: int
+    name: str
+    email: str
+    role: str
 
 # POST /auth/login
 class LoginIn(BaseModel):
     email: str
     password: str
-
-class UserOut(BaseModel):
-    id: int
-    email: str
-    role: str
 
 class TokenOut(BaseModel):
     access_token: str

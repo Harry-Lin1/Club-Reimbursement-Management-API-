@@ -100,43 +100,52 @@ def signup_page(request: Request):
     )
 
 
+@router.get("/ui/signup")
+def signup_page(request: Request):
+    return templates.TemplateResponse(
+        request,
+        "signup.html",
+        {"name": "", "email": "", "error": None},
+    )
+
 @router.post("/ui/signup")
 def signup_submit(
     request: Request,
+    name: str = Form(...),
     email: str = Form(...),
     password: str = Form(...),
 ):
+    name = name.strip()
     email = email.strip()
 
-    if not email or not password:
+    if not name or not email or not password:
         return templates.TemplateResponse(
             request,
             "signup.html",
             {
+                "name": name,
                 "email": email,
-                "error": "Email and password are required.",
+                "error": "Name, email and password are required.",
             },
             status_code=422,
         )
-
     try:
-        signup(SignupIn(email=email, password=password))
+        signup(SignupIn(name=name, email=email, password=password))
     except HTTPException as exception:
         return templates.TemplateResponse(
             request,
             "signup.html",
             {
+                "name": name,
                 "email": email,
                 "error": get_error_detail(exception),
             },
             status_code=exception.status_code,
         )
-
     return RedirectResponse(
         "/ui/login?msg=Account+created.+Please+log+in.",
         status_code=303,
     )
-
 
 @router.get("/ui/login")
 def login_page(request: Request, msg: str | None = None):

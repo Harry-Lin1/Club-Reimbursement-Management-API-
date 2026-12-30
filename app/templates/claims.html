@@ -27,14 +27,15 @@
   <form method="post" action="/ui/claims">
     <div class="grid">
       <label for="budget_id">
-        Budget ID
-        <input
-          type="number"
-          name="budget_id"
-          id="budget_id"
-          min="1"
-          required
-        >
+        Budget
+        <select name="budget_id" id="budget_id" required>
+          <option value="" disabled selected>Select a fund and period</option>
+          {% for budget in budgets %}
+          <option value="{{ budget.id }}">
+            {{ budget.fund_name }} — {{ budget.period }} (ID {{ budget.id }})
+          </option>
+          {% endfor %}
+        </select>
       </label>
 
       <label for="amount">
@@ -84,7 +85,9 @@
         <tr>
           <th>ID</th>
           <th>Budget</th>
-          <th>User</th>
+          {% if role in ("exec", "treasurer") %}
+          <th>Member</th>
+          {% endif %}
           <th>Amount</th>
           <th>Description</th>
           <th>Status</th>
@@ -99,7 +102,9 @@
         <tr>
           <td>{{ claim.id }}</td>
           <td>{{ claim.budget_id }}</td>
-          <td>{{ claim.user_id }}</td>
+          {% if role in ("exec", "treasurer") %}
+          <td>{{ claim.user_name }}</td>
+          {% endif %}
           <td>{{ claim.amount }}</td>
           <td>{{ claim.description }}</td>
           <td>{{ claim.status }}</td>
@@ -120,15 +125,22 @@
                 method="post"
                 action="/ui/claims/{{ claim.id }}/update"
               >
-                <label>
-                  Budget ID
-                  <input
-                    type="number"
+                <label for="budget_id-{{ claim.id }}">
+                  Budget
+                  <select
                     name="budget_id"
-                    value="{{ claim.budget_id }}"
-                    min="1"
+                    id="budget_id-{{ claim.id }}"
                     required
                   >
+                    {% for budget in budgets %}
+                    <option
+                      value="{{ budget.id }}"
+                      {% if budget.id == claim.budget_id %}selected{% endif %}
+                    >
+                      {{ budget.fund_name }} — {{ budget.period }} (ID {{ budget.id }})
+                    </option>
+                    {% endfor %}
+                  </select>
                 </label>
 
                 <label>

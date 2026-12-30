@@ -6,6 +6,7 @@ readme.md
 .env
 a.md
 engineer/
+testing_ui.txt
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -230,3 +231,5 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+.neon
+node_modules/

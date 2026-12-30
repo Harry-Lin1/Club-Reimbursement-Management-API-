@@ -12,6 +12,14 @@
 {% endif %}
 
 <form method="post" action="/ui/signup">
+  <label for="name">Name</label>
+  <input
+    type="text"
+    name="name"
+    id="name"
+    value="{{ name | default('') }}"
+    required
+  >
   <label for="email">Email</label>
   <input
     type="email"

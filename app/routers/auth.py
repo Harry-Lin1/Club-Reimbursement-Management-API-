@@ -20,15 +20,21 @@ def signup(body: SignupIn):
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Exec and treasurer signup is not allowed",
         )
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="name is required",
+        )
     hashed = hash_password(body.password)
     try:
         row = fetch_one(
             """
-            insert into users (email, password_hash, role)
-            values (%s, %s, %s)
-            returning id, email, role
+            insert into users (name, email, password_hash, role)
+            values (%s, %s, %s, %s)
+            returning id, name, email, role
             """,
-            (body.email, hashed, "member")
+            (name, body.email, hashed, "member"),
         )
     except UniqueViolation:
         raise HTTPException(
@@ -36,10 +42,11 @@ def signup(body: SignupIn):
             detail="email already registered",
         )
     return {
-          "id": row[0],
-          "email": row[1],
-          "role": row[2]
-      }
+        "id": row[0],
+        "name": row[1],
+        "email": row[2],
+        "role": row[3],
+    }
 
 # POST /auth/login 
 @router.post("/auth/login")

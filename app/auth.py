@@ -44,15 +44,16 @@ def get_current_user(credentials = Depends(bearer_scheme)):
         raise unauthorised
 
     row = fetch_one(
-        "select id, email, role from users where id = %s",
-        (user_id,)
-    ) # token valid but no user with id 
+        "select id, name, email, role from users where id = %s",
+        (user_id,),
+    )
     if row is None:
         raise unauthorised
     return {
         "id": row[0],
-        "email": row[1],
-        "role": row[2]
+        "name": row[1],
+        "email": row[2],
+        "role": row[3],
     }
 
 def require_exec_or_treasurer(user=Depends(get_current_user)):

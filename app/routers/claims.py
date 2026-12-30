@@ -29,6 +29,7 @@ def claim_from_row(row):
         "receipt_url": row[5],
         "status": row[6],
         "submitted_at": row[7],
+        "user_name": row[8] if len(row) > 8 else None,
     }
 
 def get_claim_for_user(claim_id, user):
@@ -87,26 +88,29 @@ def list_budgets():
         for row in rows
     ]
     
-
 @router.get("/claims", response_model=list[ClaimOut])
 def list_claims(user=Depends(get_current_user)):
     if user["role"] in ("exec", "treasurer"):
         rows = fetch_all(
             """
-            select id, budget_id, user_id, amount, description, 
-            receipt_url, status, submitted_at
+            select claims.id, claims.budget_id, claims.user_id, claims.amount,
+                   claims.description, claims.receipt_url, claims.status,
+                   claims.submitted_at, users.name
             from claims
-            order by id
+            join users on users.id = claims.user_id
+            order by claims.id
             """
         )
     else:
         rows = fetch_all(
             """
-            select id, budget_id, user_id, amount, description, 
-            receipt_url, status, submitted_at
+            select claims.id, claims.budget_id, claims.user_id, claims.amount,
+                   claims.description, claims.receipt_url, claims.status,
+                   claims.submitted_at, users.name
             from claims
-            where user_id = %s
-            order by id
+            join users on users.id = claims.user_id
+            where claims.user_id = %s
+            order by claims.id
             """,
             (user["id"],),
         )
@@ -178,3 +182,4 @@ def withdraw_claim(claim_id: int, user=Depends(get_current_user)):
     if row is None:
         not_found("claim not found")
     return claim_from_row(row)
+
