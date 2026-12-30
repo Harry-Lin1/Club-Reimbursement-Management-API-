@@ -14,6 +14,7 @@ from app.config import JWT_SECRET
 from app.routers.auth import login, signup
 from app.routers.claims import (
     create_claim,
+    list_budgets,
     list_claims,
     update_claim,
     withdraw_claim,
@@ -54,6 +55,14 @@ def claims_redirect(user: dict) -> str:
         return "/ui/claims/all"
     return "/ui/claims"
 
+@router.api_route("/", methods=["GET", "HEAD"])
+def home(request: Request):
+    user = get_cookie_user(request)
+
+    if user is None:
+        return RedirectResponse("/ui/login", status_code=303)
+
+    return RedirectResponse(claims_redirect(user), status_code=303)
 
 def render_claims(
     request: Request,
@@ -64,12 +73,14 @@ def render_claims(
     status_code: int = 200,
 ):
     claims = list_claims(user=user)
+    budgets = list_budgets()
 
     return templates.TemplateResponse(
         request,
         "claims.html",
         {
             "claims": claims,
+            "budgets": budgets,
             "role": user["role"],
             "user_id": user["id"],
             "title": "All claims" if all_claims else "My claims",
