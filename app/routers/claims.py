@@ -72,6 +72,22 @@ def list_funds():
         for row in rows
     ]
 
+@router.get("/budgets")
+def list_budgets():
+    rows = fetch_all(
+        """
+        select budgets.id, funds.name, budgets.period
+        from budgets
+        join funds on funds.id = budgets.fund_id
+        order by budgets.id
+        """
+    )
+    return [
+        {"id": row[0], "fund_name": row[1], "period": row[2]}
+        for row in rows
+    ]
+    
+
 @router.get("/claims", response_model=list[ClaimOut])
 def list_claims(user=Depends(get_current_user)):
     if user["role"] in ("exec", "treasurer"):
