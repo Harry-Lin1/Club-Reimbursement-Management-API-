@@ -1,5 +1,6 @@
 from decimal import Decimal
 from pathlib import Path
+from urllib.parse import urlencode
 
 import jwt
 from fastapi import APIRouter, Form, HTTPException, Request
@@ -19,7 +20,12 @@ from app.routers.claims import (
     update_claim,
     withdraw_claim,
 )
-from app.schemas import ClaimCreate, LoginIn, SignupIn
+from app.schemas import ClaimCreate, ClaimStatusUpdate, LoginIn, SignupIn
+from app.services import (
+    get_budget_summary,
+    get_claim_audit_history,
+    transition_claim_status,
+)
 
 
 router = APIRouter()
@@ -55,6 +61,7 @@ def claims_redirect(user: dict) -> str:
         return "/ui/claims/all"
     return "/ui/claims"
 
+
 @router.api_route("/", methods=["GET", "HEAD"])
 def home(request: Request):
     user = get_cookie_user(request)
@@ -64,6 +71,7 @@ def home(request: Request):
 
     return RedirectResponse(claims_redirect(user), status_code=303)
 
+
 def render_claims(
     request: Request,
     user: dict,
@@ -71,9 +79,25 @@ def render_claims(
     error: str | None = None,
     msg: str | None = None,
     status_code: int = 200,
+    period: str = "2026-27",
+    form_values: dict[str, str] | None = None,
+    editing_claim_id: int | None = None,
 ):
     claims = list_claims(user=user)
+    audit_history = {
+        claim["id"]: get_claim_audit_history(claim["id"], user)
+        for claim in claims
+    }
     budgets = list_budgets()
+    budget_summary = []
+    periods = []
+
+    if all_claims:
+        budget_summary = get_budget_summary(period)
+        periods = sorted(
+            {budget["period"] for budget in budgets} | {"2026-27", period},
+            reverse=True,
+        )
 
     return templates.TemplateResponse(
         request,
@@ -81,11 +105,17 @@ def render_claims(
         {
             "claims": claims,
             "budgets": budgets,
+            "budget_summary": budget_summary,
+            "periods": periods,
+            "selected_period": period,
             "role": user["role"],
             "user_id": user["id"],
             "title": "All claims" if all_claims else "My claims",
             "error": error,
             "msg": msg,
+            "audit_history": audit_history,
+            "form_values": form_values or {},
+            "editing_claim_id": editing_claim_id,
         },
         status_code=status_code,
     )
@@ -96,17 +126,9 @@ def signup_page(request: Request):
     return templates.TemplateResponse(
         request,
         "signup.html",
-        {"email": "", "error": None},
-    )
-
-
-@router.get("/ui/signup")
-def signup_page(request: Request):
-    return templates.TemplateResponse(
-        request,
-        "signup.html",
         {"name": "", "email": "", "error": None},
     )
+
 
 @router.post("/ui/signup")
 def signup_submit(
@@ -129,6 +151,7 @@ def signup_submit(
             },
             status_code=422,
         )
+
     try:
         signup(SignupIn(name=name, email=email, password=password))
     except HTTPException as exception:
@@ -142,10 +165,12 @@ def signup_submit(
             },
             status_code=exception.status_code,
         )
+
     return RedirectResponse(
         "/ui/login?msg=Account+created.+Please+log+in.",
         status_code=303,
     )
+
 
 @router.get("/ui/login")
 def login_page(request: Request, msg: str | None = None):
@@ -245,7 +270,7 @@ def member_claims(request: Request):
 
 
 @router.get("/ui/claims/all")
-def all_claims(request: Request):
+def all_claims(request: Request, period: str = "2026-27"):
     user = get_cookie_user(request)
 
     if user is None:
@@ -254,7 +279,12 @@ def all_claims(request: Request):
     if user["role"] not in ("exec", "treasurer"):
         raise HTTPException(status_code=403, detail="Forbidden")
 
-    return render_claims(request, user, all_claims=True)
+    return render_claims(
+        request,
+        user,
+        all_claims=True,
+        period=period,
+    )
 
 
 @router.post("/ui/claims")
@@ -270,6 +300,13 @@ def submit_claim(
     if user is None:
         return RedirectResponse("/ui/login", status_code=303)
 
+    form_values = {
+        "budget_id": str(budget_id),
+        "amount": amount,
+        "description": description,
+        "receipt_url": receipt_url,
+    }
+
     try:
         body = ClaimCreate(
             budget_id=budget_id,
@@ -278,7 +315,7 @@ def submit_claim(
             receipt_url=receipt_url.strip(),
         )
         create_claim(body=body, user=user)
-    except (ValidationError, ValueError) as exception:
+    except (ValidationError, ValueError):
         all_claims_view = user["role"] in ("exec", "treasurer")
         return render_claims(
             request,
@@ -286,6 +323,7 @@ def submit_claim(
             all_claims=all_claims_view,
             error="Invalid claim. Check the amount and required fields.",
             status_code=422,
+            form_values=form_values,
         )
     except HTTPException as exception:
         all_claims_view = user["role"] in ("exec", "treasurer")
@@ -295,6 +333,7 @@ def submit_claim(
             all_claims=all_claims_view,
             error=get_error_detail(exception),
             status_code=exception.status_code,
+            form_values=form_values,
         )
 
     return RedirectResponse(claims_redirect(user), status_code=303)
@@ -314,6 +353,13 @@ def submit_claim_update(
     if user is None:
         return RedirectResponse("/ui/login", status_code=303)
 
+    form_values = {
+        "budget_id": str(budget_id),
+        "amount": amount,
+        "description": description,
+        "receipt_url": receipt_url,
+    }
+
     try:
         body = ClaimCreate(
             budget_id=budget_id,
@@ -330,6 +376,8 @@ def submit_claim_update(
             all_claims=all_claims_view,
             error="Invalid claim update.",
             status_code=422,
+            form_values=form_values,
+            editing_claim_id=claim_id,
         )
     except HTTPException as exception:
         all_claims_view = user["role"] in ("exec", "treasurer")
@@ -339,6 +387,8 @@ def submit_claim_update(
             all_claims=all_claims_view,
             error=get_error_detail(exception),
             status_code=exception.status_code,
+            form_values=form_values,
+            editing_claim_id=claim_id,
         )
 
     return RedirectResponse(claims_redirect(user), status_code=303)
@@ -364,6 +414,49 @@ def submit_claim_withdraw(request: Request, claim_id: int):
         )
 
     return RedirectResponse(claims_redirect(user), status_code=303)
+
+
+@router.post("/ui/claims/{claim_id}/status")
+def submit_claim_outcome(
+    request: Request,
+    claim_id: int,
+    new_status: str = Form(...),
+    period: str = Form("2026-27"),
+):
+    user = get_cookie_user(request)
+
+    if user is None:
+        return RedirectResponse("/ui/login", status_code=303)
+
+    try:
+        body = ClaimStatusUpdate(status=new_status)
+        transition_claim_status(claim_id, body.status, user)
+    except ValidationError:
+        all_claims_view = user["role"] in ("exec", "treasurer")
+        return render_claims(
+            request,
+            user,
+            all_claims=all_claims_view,
+            error="Invalid claim status.",
+            status_code=422,
+            period=period,
+        )
+    except HTTPException as exception:
+        all_claims_view = user["role"] in ("exec", "treasurer")
+        return render_claims(
+            request,
+            user,
+            all_claims=all_claims_view,
+            error=get_error_detail(exception),
+            status_code=exception.status_code,
+            period=period,
+        )
+
+    period_query = urlencode({"period": period})
+    return RedirectResponse(
+        f"{claims_redirect(user)}?{period_query}",
+        status_code=303,
+    )
 
 
 @router.post("/ui/logout")

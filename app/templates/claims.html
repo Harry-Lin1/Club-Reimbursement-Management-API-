@@ -29,9 +29,14 @@
       <label for="budget_id">
         Budget
         <select name="budget_id" id="budget_id" required>
-          <option value="" disabled selected>Select a fund and period</option>
+          <option value="" disabled {% if not form_values.get("budget_id") %}selected{% endif %}>
+            Select a fund and period
+          </option>
           {% for budget in budgets %}
-          <option value="{{ budget.id }}">
+          <option
+            value="{{ budget.id }}"
+            {% if form_values.get("budget_id") == budget.id|string %}selected{% endif %}
+          >
             {{ budget.fund_name }} — {{ budget.period }} (ID {{ budget.id }})
           </option>
           {% endfor %}
@@ -44,6 +49,7 @@
           type="number"
           name="amount"
           id="amount"
+          value="{{ form_values.get('amount', '') }}"
           min="0.01"
           step="0.01"
           required
@@ -56,7 +62,7 @@
       <input
         type="text"
         name="description"
-        id="description"
+        value="{{ form_values.get('description', '') }}"
         required
       >
     </label>
@@ -66,7 +72,7 @@
       <input
         type="url"
         name="receipt_url"
-        id="receipt_url"
+        value="{{ form_values.get('receipt_url', '') }}"
         required
       >
     </label>
@@ -74,6 +80,60 @@
     <button type="submit">Submit claim</button>
   </form>
 </section>
+
+{% if role in ("exec", "treasurer") %}
+<section>
+  <h2>Budget summary - {{ selected_period }}</h2>
+
+  <form method="get" action="/ui/claims/all">
+    <label for="period">
+      Financial year
+      <select id="period" name="period">
+        {% for period in periods %}
+        <option
+          value="{{ period }}"
+          {% if period == selected_period %}selected{% endif %}
+        >
+          {{ period }}
+        </option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">View</button>
+  </form>
+
+  {% if budget_summary %}
+  <table>
+    <thead>
+      <tr>
+        <th>Category</th>
+        <th>Fund</th>
+        <th>Allocated</th>
+        <th>Realisation</th>
+        <th>Remaining</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for category, rows in budget_summary|groupby("category") %}
+        {% for row in rows %}
+        <tr>
+          {% if loop.first %}
+          <td rowspan="{{ rows|length }}">{{ category }}</td>
+          {% endif %}
+          <td>{{ row.fund_name }}</td>
+          <td>{{ row.allocated_amount }}</td>
+          <td>{{ row.realisation }}</td>
+          <td>{{ row.remaining }}</td>
+        </tr>
+        {% endfor %}
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No budgets for {{ selected_period }}.</p>
+  {% endif %}
+</section>
+{% endif %}
 
 <section>
   <h2>Claims</h2>
@@ -93,15 +153,16 @@
           <th>Status</th>
           <th>Submitted</th>
           <th>Receipt</th>
-          <th>Actions</th>
+          <th>Actions and history</th>
         </tr>
       </thead>
-
       <tbody>
         {% for claim in claims %}
+        {% set edit_values = form_values if editing_claim_id == claim.id else none %}
+        {% set budget = budgets | selectattr("id", "equalto", claim.budget_id) | first %}
         <tr>
           <td>{{ claim.id }}</td>
-          <td>{{ claim.budget_id }}</td>
+          <td>{{ budget.fund_name if budget else claim.budget_id }}</td>
           {% if role in ("exec", "treasurer") %}
           <td>{{ claim.user_name }}</td>
           {% endif %}
@@ -117,14 +178,11 @@
             {% endif %}
           </td>
           <td>
-            {% if role in ("exec", "treasurer") or claim.user_id == user_id %}
+            {% if claim.user_id == user_id and claim.status == "submitted" %}
             <details>
               <summary>Edit</summary>
 
-              <form
-                method="post"
-                action="/ui/claims/{{ claim.id }}/update"
-              >
+              <form method="post" action="/ui/claims/{{ claim.id }}/update">
                 <label for="budget_id-{{ claim.id }}">
                   Budget
                   <select
@@ -135,7 +193,11 @@
                     {% for budget in budgets %}
                     <option
                       value="{{ budget.id }}"
-                      {% if budget.id == claim.budget_id %}selected{% endif %}
+                      {% if edit_values %}
+                        {% if edit_values.get("budget_id") == budget.id|string %}selected{% endif %}
+                      {% elif budget.id == claim.budget_id %}
+                        selected
+                      {% endif %}
                     >
                       {{ budget.fund_name }} — {{ budget.period }} (ID {{ budget.id }})
                     </option>
@@ -148,7 +210,7 @@
                   <input
                     type="number"
                     name="amount"
-                    value="{{ claim.amount }}"
+                    value="{{ edit_values.get('amount', '') if edit_values else claim.amount }}"
                     min="0.01"
                     step="0.01"
                     required
@@ -160,7 +222,7 @@
                   <input
                     type="text"
                     name="description"
-                    value="{{ claim.description }}"
+                    value="{{ edit_values.get('description', '') if edit_values else claim.description }}"
                     required
                   >
                 </label>
@@ -170,7 +232,7 @@
                   <input
                     type="url"
                     name="receipt_url"
-                    value="{{ claim.receipt_url }}"
+                    value="{{ edit_values.get('receipt_url', '') if edit_values else claim.receipt_url }}"
                     required
                   >
                 </label>
@@ -178,20 +240,57 @@
                 <button type="submit">Save</button>
               </form>
             </details>
-            {% endif %}
 
-            {% if role == "member"
-              and claim.user_id == user_id
-              and claim.status == "submitted" %}
-            <form
-              method="post"
-              action="/ui/claims/{{ claim.id }}/withdraw"
-            >
-              <button type="submit" class="secondary">
-                Withdraw
-              </button>
+            <form method="post" action="/ui/claims/{{ claim.id }}/withdraw">
+              <button type="submit" class="secondary">Withdraw</button>
             </form>
             {% endif %}
+
+            {% if role == "treasurer" %}
+              {% if claim.status == "submitted" %}
+              <form method="post" action="/ui/claims/{{ claim.id }}/status">
+                <input
+                  type="hidden"
+                  name="period"
+                  value="{{ selected_period }}"
+                >
+                <button name="new_status" value="approved">Record approved</button>
+                <button
+                  name="new_status"
+                  value="rejected"
+                  class="secondary"
+                >
+                  Record rejected
+                </button>
+              </form>
+              {% elif claim.status == "approved" %}
+              <form method="post" action="/ui/claims/{{ claim.id }}/status">
+                <input
+                  type="hidden"
+                  name="period"
+                  value="{{ selected_period }}"
+                >
+                <button name="new_status" value="paid">Record paid</button>
+              </form>
+              {% endif %}
+            {% endif %}
+
+            <details>
+              <summary>Audit history</summary>
+              {% set history = audit_history.get(claim.id, []) %}
+              {% if history %}
+              <ul>
+                {% for entry in history %}
+                <li>
+                  {{ entry.previous_status }} to {{ entry.new_status }};
+                  recorded by {{ entry.actor_name }} at {{ entry.changed_at }}
+                </li>
+                {% endfor %}
+              </ul>
+              {% else %}
+              <p>No status changes recorded.</p>
+              {% endif %}
+            </details>
           </td>
         </tr>
         {% endfor %}

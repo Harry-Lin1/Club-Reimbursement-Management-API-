@@ -1,8 +1,16 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.auth import get_current_user
+from app.auth import get_current_user, require_exec_or_treasurer
 from app.db import fetch_all, fetch_one
-from app.schemas import ClaimCreate, ClaimOut
+from app.schemas import (
+    BudgetSummaryRow,
+    ClaimAuditOut,
+    ClaimCreate,
+    ClaimOut,
+    ClaimStatusUpdate,
+)
+from app.services import get_budget_summary, transition_claim_status, get_claim_audit_history
+
 
 router = APIRouter()
 
@@ -13,11 +21,13 @@ def not_found(detail):
         detail=detail,
     )
 
+
 def forbidden(detail):
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
         detail=detail,
     )
+
 
 def claim_from_row(row):
     return {
@@ -32,11 +42,12 @@ def claim_from_row(row):
         "user_name": row[8] if len(row) > 8 else None,
     }
 
+
 def get_claim_for_user(claim_id, user):
     row = fetch_one(
         """
-        select id, budget_id, user_id, amount, 
-        description, receipt_url, status, submitted_at
+        select id, budget_id, user_id, amount,
+               description, receipt_url, status, submitted_at
         from claims
         where id = %s
         """,
@@ -48,6 +59,7 @@ def get_claim_for_user(claim_id, user):
         forbidden("not allowed to access this claim")
     return row
 
+
 def check_budget_id(budget_id):
     budget = fetch_one(
         "select id from budgets where id = %s",
@@ -58,6 +70,7 @@ def check_budget_id(budget_id):
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="budget not found",
         )
+
 
 @router.get("/funds")
 def list_funds():
@@ -73,6 +86,7 @@ def list_funds():
         for row in rows
     ]
 
+
 @router.get("/budgets")
 def list_budgets():
     rows = fetch_all(
@@ -87,7 +101,16 @@ def list_budgets():
         {"id": row[0], "fund_name": row[1], "period": row[2]}
         for row in rows
     ]
-    
+
+
+@router.get("/budgets/summary", response_model=list[BudgetSummaryRow])
+def budget_summary(
+    period: str,
+    _user=Depends(require_exec_or_treasurer),
+):
+    return get_budget_summary(period)
+
+
 @router.get("/claims", response_model=list[ClaimOut])
 def list_claims(user=Depends(get_current_user)):
     if user["role"] in ("exec", "treasurer"):
@@ -116,15 +139,36 @@ def list_claims(user=Depends(get_current_user)):
         )
     return [claim_from_row(row) for row in rows]
 
+
 @router.get("/claims/{claim_id}", response_model=ClaimOut)
 def get_claim(claim_id: int, user=Depends(get_current_user)):
     return claim_from_row(get_claim_for_user(claim_id, user))
 
+
+@router.get(
+    "/claims/{claim_id}/audit",
+    response_model=list[ClaimAuditOut],
+)
+def get_claim_audit(claim_id: int, user=Depends(get_current_user)):
+    return get_claim_audit_history(claim_id, user)
+
 @router.put("/claims/{claim_id}", response_model=ClaimOut)
 def update_claim(claim_id: int, body: ClaimCreate, user=Depends(get_current_user)):
-    get_claim_for_user(claim_id, user)
-    check_budget_id(body.budget_id)
+    existing = fetch_one(
+        "select user_id, status from claims where id = %s",
+        (claim_id,),
+    )
+    if existing is None:
+        not_found("claim not found")
+    if existing[0] != user["id"]:
+        forbidden("not allowed to edit this claim")
+    if existing[1] != "submitted":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="only submitted claims can be edited",
+        )
 
+    check_budget_id(body.budget_id)
     row = fetch_one(
         """
         update claims
@@ -133,13 +177,25 @@ def update_claim(claim_id: int, body: ClaimCreate, user=Depends(get_current_user
             description = %s,
             receipt_url = %s
         where id = %s
-        returning id, budget_id, user_id, amount, 
-        description, receipt_url, status, submitted_at
+          and user_id = %s
+          and status = 'submitted'
+        returning id, budget_id, user_id, amount,
+                  description, receipt_url, status, submitted_at
         """,
-        (body.budget_id, body.amount, body.description, body.receipt_url, claim_id),
+        (
+            body.budget_id,
+            body.amount,
+            body.description,
+            body.receipt_url,
+            claim_id,
+            user["id"],
+        ),
     )
     if row is None:
-        not_found("claim not found")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="claim changed; reload and try again",
+        )
     return claim_from_row(row)
 
 
@@ -151,8 +207,8 @@ def create_claim(body: ClaimCreate, user=Depends(get_current_user)):
         """
         insert into claims (budget_id, user_id, amount, description, receipt_url)
         values (%s, %s, %s, %s, %s)
-        returning id, budget_id, user_id, amount, 
-        description, receipt_url, status, submitted_at
+        returning id, budget_id, user_id, amount,
+                  description, receipt_url, status, submitted_at
         """,
         (body.budget_id, user["id"], body.amount, body.description, body.receipt_url),
     )
@@ -161,25 +217,13 @@ def create_claim(body: ClaimCreate, user=Depends(get_current_user)):
 
 @router.post("/claims/{claim_id}/withdraw", response_model=ClaimOut)
 def withdraw_claim(claim_id: int, user=Depends(get_current_user)):
-    existing = fetch_one(
-        "select user_id from claims where id = %s",
-        (claim_id,),
-    )
-    if existing is None:
-        not_found("claim not found")
-    if existing[0] != user["id"]:
-        forbidden("not allowed to withdraw this claim")
+    return transition_claim_status(claim_id, "withdrawn", user)
 
-    row = fetch_one(
-        """
-        update claims
-        set status = 'withdrawn'
-        where id = %s and user_id = %s
-        returning id, budget_id, user_id, amount, description, receipt_url, status, submitted_at
-        """,
-        (claim_id, user["id"]),
-    )
-    if row is None:
-        not_found("claim not found")
-    return claim_from_row(row)
 
+@router.patch("/claims/{claim_id}/status", response_model=ClaimOut)
+def record_claim_outcome(
+    claim_id: int,
+    body: ClaimStatusUpdate,
+    user=Depends(get_current_user),
+):
+    return transition_claim_status(claim_id, body.status, user)

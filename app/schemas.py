@@ -1,6 +1,10 @@
 from decimal import Decimal
 from datetime import datetime
 from pydantic import BaseModel, Field
+from typing import Literal
+
+class ClaimStatusUpdate(BaseModel):
+    status: Literal["approved", "rejected", "paid"]
 
 # POST /claims
 # PUT /claims/{claim_id}
@@ -48,3 +52,20 @@ class LoginIn(BaseModel):
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+#v3
+class BudgetSummaryRow(BaseModel):
+    fund_id: int
+    fund_name: str
+    category: Literal["portfolio", "activity", "other"]
+    allocated_amount: Decimal
+    realisation: Decimal
+    remaining: Decimal
+
+class ClaimAuditOut(BaseModel):
+    claim_id: int
+    previous_status: Literal["submitted", "approved", "rejected", "paid", "withdrawn"]
+    new_status: Literal["submitted", "approved", "rejected", "paid", "withdrawn"]
+    actor_user_id: int
+    actor_name: str
+    changed_at: datetime
