@@ -25,6 +25,9 @@
   <h2>Submit claim</h2>
 
   <form method="post" action="/ui/claims">
+    {% if role in ("exec", "treasurer") %}
+    <input type="hidden" name="period" value="{{ selected_period }}">
+    {% endif %}
     <div class="grid">
       <label for="budget_id">
         Budget
@@ -62,6 +65,7 @@
       <input
         type="text"
         name="description"
+        id="description"
         value="{{ form_values.get('description', '') }}"
         required
       >
@@ -72,6 +76,7 @@
       <input
         type="url"
         name="receipt_url"
+        id="receipt_url"
         value="{{ form_values.get('receipt_url', '') }}"
         required
       >
@@ -183,6 +188,9 @@
               <summary>Edit</summary>
 
               <form method="post" action="/ui/claims/{{ claim.id }}/update">
+                {% if role in ("exec", "treasurer") %}
+                <input type="hidden" name="period" value="{{ selected_period }}">
+                {% endif %}
                 <label for="budget_id-{{ claim.id }}">
                   Budget
                   <select
@@ -205,43 +213,42 @@
                   </select>
                 </label>
 
-                <label>
-                  Amount
-                  <input
-                    type="number"
-                    name="amount"
-                    value="{{ edit_values.get('amount', '') if edit_values else claim.amount }}"
-                    min="0.01"
-                    step="0.01"
-                    required
-                  >
-                </label>
+              <label for="edit-amount-{{ claim.id }}">Amount</label>
+              <input
+                type="number"
+                name="amount"
+                id="edit-amount-{{ claim.id }}"
+                value="{{ edit_values.get('amount', '') if edit_values else claim.amount }}"
+                min="0.01"
+                step="0.01"
+                required
+              >
 
-                <label>
-                  Description
-                  <input
-                    type="text"
-                    name="description"
-                    value="{{ edit_values.get('description', '') if edit_values else claim.description }}"
-                    required
-                  >
-                </label>
+              <label for="edit-description-{{ claim.id }}">Description</label>
+              <input
+                type="text"
+                name="description"
+                id="edit-description-{{ claim.id }}"
+                value="{{ edit_values.get('description', '') if edit_values else claim.description }}"
+                required
+              >
 
-                <label>
-                  Receipt URL
-                  <input
-                    type="url"
-                    name="receipt_url"
-                    value="{{ edit_values.get('receipt_url', '') if edit_values else claim.receipt_url }}"
-                    required
-                  >
-                </label>
-
+              <label for="edit-receipt-url-{{ claim.id }}">Receipt URL</label>
+              <input
+                type="url"
+                name="receipt_url"
+                id="edit-receipt-url-{{ claim.id }}"
+                value="{{ edit_values.get('receipt_url', '') if edit_values else claim.receipt_url }}"
+                required
+              >
                 <button type="submit">Save</button>
               </form>
             </details>
 
             <form method="post" action="/ui/claims/{{ claim.id }}/withdraw">
+              {% if role in ("exec", "treasurer") %}
+              <input type="hidden" name="period" value="{{ selected_period }}">
+              {% endif %}
               <button type="submit" class="secondary">Withdraw</button>
             </form>
             {% endif %}

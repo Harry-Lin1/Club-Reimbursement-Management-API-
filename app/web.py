@@ -56,9 +56,12 @@ def get_error_detail(exception: HTTPException) -> str:
     return "Request failed."
 
 
-def claims_redirect(user: dict) -> str:
+def claims_redirect(user: dict, period: str | None = None) -> str:
     if user["role"] in ("exec", "treasurer"):
-        return "/ui/claims/all"
+        redirect_url = "/ui/claims/all"
+        if period is not None:
+            return f"{redirect_url}?{urlencode({'period': period})}"
+        return redirect_url
     return "/ui/claims"
 
 
@@ -294,6 +297,7 @@ def submit_claim(
     amount: str = Form(...),
     description: str = Form(...),
     receipt_url: str = Form(...),
+    period: str = Form("2026-27"),
 ):
     user = get_cookie_user(request)
 
@@ -323,6 +327,7 @@ def submit_claim(
             all_claims=all_claims_view,
             error="Invalid claim. Check the amount and required fields.",
             status_code=422,
+            period=period,
             form_values=form_values,
         )
     except HTTPException as exception:
@@ -333,10 +338,14 @@ def submit_claim(
             all_claims=all_claims_view,
             error=get_error_detail(exception),
             status_code=exception.status_code,
+            period=period,
             form_values=form_values,
         )
 
-    return RedirectResponse(claims_redirect(user), status_code=303)
+    return RedirectResponse(
+        claims_redirect(user, period),
+        status_code=303,
+    )
 
 
 @router.post("/ui/claims/{claim_id}/update")
@@ -347,6 +356,7 @@ def submit_claim_update(
     amount: str = Form(...),
     description: str = Form(...),
     receipt_url: str = Form(...),
+    period: str = Form("2026-27"),
 ):
     user = get_cookie_user(request)
 
@@ -376,6 +386,7 @@ def submit_claim_update(
             all_claims=all_claims_view,
             error="Invalid claim update.",
             status_code=422,
+            period=period,
             form_values=form_values,
             editing_claim_id=claim_id,
         )
@@ -387,15 +398,23 @@ def submit_claim_update(
             all_claims=all_claims_view,
             error=get_error_detail(exception),
             status_code=exception.status_code,
+            period=period,
             form_values=form_values,
             editing_claim_id=claim_id,
         )
 
-    return RedirectResponse(claims_redirect(user), status_code=303)
+    return RedirectResponse(
+        claims_redirect(user, period),
+        status_code=303,
+    )
 
 
 @router.post("/ui/claims/{claim_id}/withdraw")
-def submit_claim_withdraw(request: Request, claim_id: int):
+def submit_claim_withdraw(
+    request: Request,
+    claim_id: int,
+    period: str = Form("2026-27"),
+):
     user = get_cookie_user(request)
 
     if user is None:
@@ -411,9 +430,13 @@ def submit_claim_withdraw(request: Request, claim_id: int):
             all_claims=all_claims_view,
             error=get_error_detail(exception),
             status_code=exception.status_code,
+            period=period,
         )
 
-    return RedirectResponse(claims_redirect(user), status_code=303)
+    return RedirectResponse(
+        claims_redirect(user, period),
+        status_code=303,
+    )
 
 
 @router.post("/ui/claims/{claim_id}/status")
@@ -452,15 +475,14 @@ def submit_claim_outcome(
             period=period,
         )
 
-    period_query = urlencode({"period": period})
     return RedirectResponse(
-        f"{claims_redirect(user)}?{period_query}",
+        claims_redirect(user, period),
         status_code=303,
     )
 
 
 @router.post("/ui/logout")
-def logout():
+def logout(request: Request):
     response = RedirectResponse("/ui/login", status_code=303)
     response.delete_cookie("access_token", path="/")
     return response

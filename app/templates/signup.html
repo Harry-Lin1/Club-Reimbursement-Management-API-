@@ -6,7 +6,7 @@
 <h1>Sign up</h1>
 
 {% if error %}
-<article style="color: var(--pico-del-color);">
+<article role="alert" style="color: var(--pico-del-color);">
   {{ error }}
 </article>
 {% endif %}
@@ -18,14 +18,17 @@
     name="name"
     id="name"
     value="{{ name | default('') }}"
+    autocomplete="name"
     required
   >
+
   <label for="email">Email</label>
   <input
     type="email"
     name="email"
     id="email"
     value="{{ email | default('') }}"
+    autocomplete="email"
     required
   >
 
@@ -34,6 +37,7 @@
     type="password"
     name="password"
     id="password"
+    autocomplete="new-password"
     required
   >
 
