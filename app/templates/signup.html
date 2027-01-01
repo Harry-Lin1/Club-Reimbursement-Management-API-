@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}Sign up{% endblock %}
+
+{% block content %}
+<h1>Sign up</h1>
+
+{% if error %}
+<article role="alert" style="color: var(--pico-del-color);">
+  {{ error }}
+</article>
+{% endif %}
+
+<form method="post" action="/ui/signup">
+  <label for="name">Name</label>
+  <input
+    type="text"
+    name="name"
+    id="name"
+    value="{{ name | default('') }}"
+    autocomplete="name"
+    required
+  >
+
+  <label for="email">Email</label>
+  <input
+    type="email"
+    name="email"
+    id="email"
+    value="{{ email | default('') }}"
+    autocomplete="email"
+    required
+  >
+
+  <label for="password">Password</label>
+  <input
+    type="password"
+    name="password"
+    id="password"
+    autocomplete="new-password"
+    required
+  >
+
+  <button type="submit">Sign up</button>
+</form>
+
+<p>
+  Already have an account?
+  <a href="/ui/login">Log in</a>
+</p>
+{% endblock %}

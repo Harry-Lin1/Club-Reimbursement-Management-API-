@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}Log in{% endblock %}
+
+{% block content %}
+<h1>Log in</h1>
+
+{% if msg %}
+<article>{{ msg }}</article>
+{% endif %}
+
+{% if error %}
+<article style="color: var(--pico-del-color);">
+  {{ error }}
+</article>
+{% endif %}
+
+<form method="post" action="/ui/login">
+  <label for="email">Email</label>
+  <input
+    type="email"
+    name="email"
+    id="email"
+    value="{{ email | default('') }}"
+    required
+  >
+
+  <label for="password">Password</label>
+  <input
+    type="password"
+    name="password"
+    id="password"
+    required
+  >
+
+  <button type="submit">Log in</button>
+</form>
+
+<p>
+  New account?
+  <a href="/ui/signup">Sign up</a>
+</p>
+{% endblock %}
