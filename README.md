@@ -1,4 +1,6 @@
 # Club Reimbursement Management API
+CI runs in GitHub Actions (private repo; badge added once public)
+
 
 A backend application for managing club reimbursement claims. Members can submit and manage their own claims, while executives and treasurers can view claims across the club.
 
@@ -42,7 +44,7 @@ uvicorn app.main:app --reload
 Configure the environment variables in `.env`, set up the PostgreSQL database, then start the application:
 
 ```bash
-uvicorn main:app --reload
+uvicorn app.main:app --reload
 ```
 
 Replace `main:app` if your actual application entry point differs.

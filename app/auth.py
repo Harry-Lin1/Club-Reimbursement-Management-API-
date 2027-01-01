@@ -10,7 +10,7 @@ from app.db import fetch_one
 
 password_hash = PasswordHash.recommended()
 ALGORITHM = "HS256"
-bearer_scheme = HTTPBearer()
+bearer_scheme = HTTPBearer(auto_error=False) # 401
 
 def hash_password(password):
   return password_hash.hash(password)
@@ -32,6 +32,8 @@ def get_current_user(credentials = Depends(bearer_scheme)):
         detail="could not validate credentials" ,
         headers={"WWW-Authenticate": "Bearer"}, 
    ) # token is invalid or userid can’t be read or converted
+    if credentials is None:
+        raise unauthorised
     try:
         token = credentials.credentials
         payload = jwt.decode(
